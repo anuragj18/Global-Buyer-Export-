@@ -1,0 +1,137 @@
+import { FREE_PROVIDERS } from './validation.js';
+import type { Classification, Lead } from '../types.js';
+
+const MODEL = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
+
+export interface ClassificationResult {
+  id: string;
+  classification: Classification;
+  confidence: number;
+  reason: string;
+}
+
+const BUSINESS_SIGNALS = [
+  'import', 'wholesale', 'wholesaler', 'distributor', 'distribution', 'showroom',
+  'store', 'retail', 'supply', 'supplies', 'group', 'mart', 'hub', 'collective',
+  'trading', 'company', 'inc', 'llc', 'ltd', 'gmbh', 'co', 'furnishings', 'decor',
+  'home', 'wellness', 'studio', 'boutique', 'emporium', 'exports', 'b2b',
+];
+
+const INDIVIDUAL_SIGNALS = [
+  'practitioner', 'individual', 'personal', 'hobbyist', 'freelancer', 'solo', 'private',
+];
+
+export function heuristicClassify(lead: Lead): ClassificationResult {
+  const domain = String(lead.email || '').split('@')[1]?.toLowerCase() || '';
+  const free = FREE_PROVIDERS.has(domain);
+  const text = `${lead.company || ''} ${lead.name || ''} ${lead.website || ''} ${lead.notes || ''}`.toLowerCase();
+
+  const businessHits = BUSINESS_SIGNALS.filter((s) => text.includes(s)).length;
+  const individualHits = INDIVIDUAL_SIGNALS.filter((s) => text.includes(s)).length;
+  const score = businessHits - (free ? 2 : 0) - individualHits;
+  const classification: Classification = score >= 0 && !free ? 'business' : score >= 1 ? 'business' : 'individual';
+
+  return {
+    id: lead.id,
+    classification,
+    confidence: classification === 'business' ? Math.min(0.96, 0.72 + Math.max(0, score) * 0.04) : 0.84,
+    reason: free
+      ? 'Free personal email provider suggests an individual buyer.'
+      : businessHits > 0
+        ? 'Corporate domain and B2B retail/wholesale keywords indicate a business buyer.'
+        : 'Limited business signals; classified based on domain and profile pattern.',
+  };
+}
+
+function extractJson(text = ''): Array<Record<string, unknown>> | null {
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const raw = fenced ? fenced[1] : text;
+  const start = raw.indexOf('[');
+  const end = raw.lastIndexOf(']');
+  if (start === -1 || end === -1) return null;
+  try {
+    return JSON.parse(raw.slice(start, end + 1)) as Array<Record<string, unknown>>;
+  } catch {
+    return null;
+  }
+}
+
+async function callGemini(leads: Lead[]): Promise<ClassificationResult[] | null> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return null;
+
+  const payload = leads.map((l) => ({
+    id: l.id,
+    name: l.name,
+    company: l.company,
+    email: l.email,
+    website: l.website,
+    source: l.source,
+    product: l.product,
+    city: l.city,
+    country: l.country,
+  }));
+
+  const prompt = `You are a B2B export intelligence analyst for an exporter selling handcrafted products (such as singing bowls and home decor) to buyers in different countries.
+Classify each contact as exactly one of:
+- "business": an importer, wholesaler, retailer, distributor, showroom, boutique, wellness store, or company buying inventory for resale.
+- "individual": a private consumer, hobbyist, or solo practitioner using a personal email address.
+
+Return ONLY a JSON array, no markdown. Each object must have:
+{"id":"<same id>","classification":"business|individual","confidence":0.0-1.0,"reason":"concise reason"}
+
+Buyers:
+${JSON.stringify(payload)}`;
+
+  try {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      MODEL
+    )}:generateContent?key=${encodeURIComponent(key)}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
+      }),
+      signal: AbortSignal.timeout(25000),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    const text = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const parsed = extractJson(text);
+    if (!Array.isArray(parsed)) return null;
+    return parsed
+      .filter((p) => p && p.id)
+      .map((p): ClassificationResult => ({
+        id: String(p.id),
+        classification: p.classification === 'individual' ? 'individual' : 'business',
+        confidence: Number.isFinite(Number(p.confidence)) ? Number(p.confidence) : 0.8,
+        reason: String(p.reason || 'Gemini AI classification').slice(0, 180),
+      }));
+  } catch {
+    return null;
+  }
+}
+
+export async function classifyLeads(
+  leads: Lead[]
+): Promise<{ engine: string; results: ClassificationResult[] }> {
+  if (!leads.length) return { engine: 'none', results: [] };
+  const ai = await callGemini(leads);
+  if (ai) {
+    const byId = new Map(ai.map((r) => [r.id, r]));
+    return {
+      engine: `Gemini (${MODEL})`,
+      results: leads.map((lead) => byId.get(lead.id) || heuristicClassify(lead)),
+    };
+  }
+  return {
+    engine: process.env.GEMINI_API_KEY
+      ? 'Heuristic fallback (Gemini unavailable)'
+      : 'Heuristic fallback (no API key)',
+    results: leads.map(heuristicClassify),
+  };
+}
