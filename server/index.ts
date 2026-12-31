@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -73,7 +74,7 @@ function parseCSV(text: string): string[][] {
 export function createApp(options: AppOptions = {}) {
   const store = createStore(options.dataDir, options.seedInitial ?? true);
   const UPLOAD_DIR =
-    options.uploadDir || (process.env.VERCEL ? '/tmp/gbed-uploads' : path.join(__dirname, 'uploads'));
+    options.uploadDir || (process.env.VERCEL ? path.join(os.tmpdir(), 'gbed-uploads') : path.join(__dirname, 'uploads'));
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
   const app = express();
@@ -558,7 +559,7 @@ export function createApp(options: AppOptions = {}) {
   });
 
   const dist = path.join(__dirname, '..', 'client', 'dist');
-  if (fs.existsSync(dist)) {
+  if (!process.env.VERCEL && fs.existsSync(dist)) {
     app.use(express.static(dist));
     app.get('*', (_req: Request, res: Response) => res.sendFile(path.join(dist, 'index.html')));
   }

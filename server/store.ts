@@ -1,11 +1,12 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { seedLeads } from './data/seed.js';
 import type { Activity, EmailRecord, Lead, PresentationMeta, StoreKey } from './types.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DEFAULT_DATA_DIR = process.env.VERCEL ? '/tmp/gbed-data' : path.join(__dirname, 'data');
+const DEFAULT_DATA_DIR = process.env.VERCEL ? path.join(os.tmpdir(), 'gbed-data') : path.join(__dirname, 'data');
 
 export type StoreMap = {
   leads: Lead[];
