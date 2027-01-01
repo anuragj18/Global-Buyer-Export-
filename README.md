@@ -2,7 +2,7 @@
 
 A full-stack **TypeScript** buyer discovery, enrichment, validation, AI classification, and outreach dashboard built from the training video.
 
-## Implemented Features (Mapped to the Video)
+## Implemented Features
 
 1. **Overview Dashboard (`Overview.tsx`)** — KPI cards tracking Total Buyers (API vs. Manual split), Valid Emails, Business Buyers (B2B), Contacted Buyers, Duplicates Blocked, Active Sources, Cold Calls Logged, plus interactive charts (Source breakdown, API vs. Manual & B2B split pies, Outreach Conversion Funnel, Top Target Cities) and Recent Activity.
 2. **API Buyer Discovery (`Discovery.tsx`)** — Multi-source automated search across 10 platforms (Google Maps, Google Search, LinkedIn, Facebook, Business Directories, Company Websites, ImportYeti, ThomasNet, Trade Shows, US Business Directories), **Country → State → City** geo-narrowing, contact scraping, CSV/Excel upload, and manual entry modal.
@@ -43,4 +43,3 @@ npm test            # Runs end-to-end API integration test suite
 npm run build       # Builds production frontend bundle in client/dist
 ```
 
-See [`VIDEO_SUMMARY.md`](./VIDEO_SUMMARY.md) for the complete structured summary of the source video.
