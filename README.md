@@ -1,6 +1,6 @@
 # NexTrade — Export Intelligence Dashboard
 
-A full-stack **TypeScript** buyer discovery, enrichment, validation, AI classification, and outreach dashboard built from the training video [*"API EXPORT & MANUAL EXPORT TRICKS TO GET BUYERS IN DIFFERENT COUNTRIES"*](https://youtu.be/_ixy46sPpmY) and modeled after [`azlancodeshere/global-buyer-export-dashboard`](https://github.com/azlancodeshere/global-buyer-export-dashboard).
+A full-stack **TypeScript** buyer discovery, enrichment, validation, AI classification, and outreach dashboard built from the training video.
 
 ## Implemented Features (Mapped to the Video)
 
